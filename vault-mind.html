@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VaultMind — Ask Your Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #111210; --bg2: #1a1b18; --bg3: #22231f;
+    --border: #2e2f2a; --border2: #3d3e38;
+    --text: #e8e6df; --muted: #8a8880;
+    --amber: #d4a853; --amber-dim: #8a6a2e; --amber-bg: #1e1a0e;
+    --green: #5a8a5a; --red: #8a4a4a;
+    --font-serif: 'Lora', serif; --font-sans: 'DM Sans', sans-serif; --font-mono: 'JetBrains Mono', monospace;
+  }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; height: 100vh; display: flex; overflow: hidden; }
+
+  #sidebar { width: 270px; min-width: 270px; background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+  #sidebar-header { padding: 22px 20px 14px; border-bottom: 1px solid var(--border); }
+  .logo { font-family: var(--font-serif); font-size: 20px; color: var(--amber); letter-spacing: -0.3px; margin-bottom: 2px; }
+  .logo-sub { font-size: 11px; color: var(--muted); font-family: var(--font-mono); letter-spacing: 0.5px; text-transform: uppercase; }
+
+  #vault-section { padding: 14px 20px; border-bottom: 1px solid var(--border); }
+  .section-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); display: block; margin-bottom: 8px; font-family: var(--font-mono); }
+  #open-vault-btn { width: 100%; padding: 7px 12px; background: var(--amber-bg); border: 1px solid var(--amber-dim); color: var(--amber); border-radius: 6px; font-family: var(--font-sans); font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s, border-color 0.15s; }
+  #open-vault-btn:hover { background: #261f0f; border-color: var(--amber); }
+  #vault-status { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  #vault-status.loaded { color: var(--green); }
+
+  #backend-section { padding: 14px 20px; border-bottom: 1px solid var(--border); }
+  .backend-tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+  .backend-tab { flex: 1; padding: 5px 4px; background: var(--bg3); border: 1px solid var(--border2); border-radius: 5px; font-size: 11px; font-family: var(--font-mono); color: var(--muted); cursor: pointer; text-align: center; transition: all 0.15s; }
+  .backend-tab.active { background: var(--amber-bg); border-color: var(--amber-dim); color: var(--amber); }
+  .backend-tab:hover:not(.active) { color: var(--text); }
+
+  .backend-config { display: none; flex-direction: column; gap: 6px; }
+  .backend-config.visible { display: flex; }
+  .config-input { width: 100%; padding: 6px 10px; background: var(--bg3); border: 1px solid var(--border2); border-radius: 5px; color: var(--text); font-family: var(--font-mono); font-size: 11px; outline: none; transition: border-color 0.15s; }
+  .config-input:focus { border-color: var(--amber-dim); }
+  .config-input::placeholder { color: var(--muted); }
+  .config-note { font-size: 11px; color: var(--muted); line-height: 1.6; }
+  .config-note a { color: var(--amber); text-decoration: none; }
+  .config-note a:hover { text-decoration: underline; }
+  .status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-right: 5px; }
+  .status-dot.ok { background: var(--green); }
+  .status-dot.err { background: var(--red); }
+
+  #notes-list { flex: 1; overflow-y: auto; padding: 10px 8px; }
+  #notes-list::-webkit-scrollbar { width: 3px; }
+  #notes-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+  .notes-section-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); padding: 4px 12px 6px; font-family: var(--font-mono); }
+  .note-item { padding: 4px 12px; font-size: 11px; color: var(--muted); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note-item.active { background: var(--amber-bg); color: var(--amber); }
+
+  #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  #chat-area { flex: 1; overflow-y: auto; padding: 32px 40px; display: flex; flex-direction: column; gap: 26px; }
+  #chat-area::-webkit-scrollbar { width: 4px; }
+  #chat-area::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  #empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; }
+  .empty-icon { font-size: 30px; margin-bottom: 4px; }
+  #empty-state h2 { font-family: var(--font-serif); font-size: 22px; color: var(--text); font-weight: 400; }
+  #empty-state p { font-size: 13px; color: var(--muted); max-width: 340px; line-height: 1.7; }
+  .setup-steps { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+  .step { display: flex; align-items: flex-start; gap: 10px; padding: 8px 14px; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; color: var(--muted); max-width: 380px; }
+  .step-num { background: var(--amber-bg); border: 1px solid var(--amber-dim); color: var(--amber); font-family: var(--font-mono); font-size: 10px; border-radius: 4px; padding: 1px 6px; flex-shrink: 0; margin-top: 1px; }
+  .suggestion-chips { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; }
+  .chip { padding: 5px 12px; background: var(--bg3); border: 1px solid var(--border2); border-radius: 20px; font-size: 12px; color: var(--muted); cursor: pointer; transition: all 0.15s; }
+  .chip:hover { border-color: var(--amber-dim); color: var(--amber); background: var(--amber-bg); }
+
+  .message { display: flex; flex-direction: column; gap: 5px; max-width: 720px; width: 100%; align-self: center; }
+  .message.user { align-items: flex-end; }
+  .message.assistant { align-items: flex-start; }
+  .msg-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-family: var(--font-mono); padding: 0 4px; }
+  .msg-bubble { padding: 12px 16px; border-radius: 10px; line-height: 1.7; font-size: 14px; max-width: 100%; }
+  .message.user .msg-bubble { background: var(--bg3); border: 1px solid var(--border2); color: var(--text); font-style: italic; font-family: var(--font-serif); }
+  .message.assistant .msg-bubble { background: var(--bg2); border: 1px solid var(--border); color: var(--text); width: 100%; }
+  .msg-bubble p { margin-bottom: 10px; }
+  .msg-bubble p:last-child { margin-bottom: 0; }
+  .msg-bubble strong { color: var(--amber); font-weight: 500; }
+  .msg-bubble code { font-family: var(--font-mono); font-size: 12px; background: var(--bg3); padding: 1px 5px; border-radius: 3px; color: var(--amber); }
+  .msg-bubble pre { background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow-x: auto; margin: 8px 0; }
+  .msg-bubble pre code { background: none; padding: 0; }
+  .sources-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 0; }
+  .source-tag { padding: 3px 10px; background: var(--amber-bg); border: 1px solid var(--amber-dim); border-radius: 4px; font-size: 11px; font-family: var(--font-mono); color: var(--amber); opacity: 0.8; }
+
+  .typing-indicator { display: flex; gap: 4px; padding: 14px 16px; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; align-items: center; width: fit-content; }
+  .dot { width: 6px; height: 6px; background: var(--muted); border-radius: 50%; animation: pulse 1.2s infinite; }
+  .dot:nth-child(2) { animation-delay: 0.2s; }
+  .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes pulse { 0%,60%,100%{opacity:.3;transform:scale(.9)} 30%{opacity:1;transform:scale(1.1)} }
+
+  #input-area { padding: 18px 40px 26px; border-top: 1px solid var(--border); background: var(--bg); }
+  #input-wrap { max-width: 720px; margin: 0 auto; display: flex; align-items: flex-end; gap: 10px; background: var(--bg2); border: 1px solid var(--border2); border-radius: 10px; padding: 10px 12px; transition: border-color 0.15s; }
+  #input-wrap:focus-within { border-color: var(--amber-dim); }
+  #query-input { flex: 1; background: none; border: none; outline: none; color: var(--text); font-family: var(--font-sans); font-size: 14px; resize: none; max-height: 120px; line-height: 1.5; overflow-y: auto; }
+  #query-input::placeholder { color: var(--muted); }
+  #send-btn { width: 34px; height: 34px; background: var(--amber); border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background 0.15s, transform 0.1s; align-self: flex-end; }
+  #send-btn:hover { background: #e0b560; }
+  #send-btn:active { transform: scale(0.94); }
+  #send-btn:disabled { background: var(--border2); cursor: not-allowed; }
+  #send-btn svg { width: 16px; height: 16px; fill: #111; }
+  #input-hint { max-width: 720px; margin: 7px auto 0; font-size: 11px; color: var(--muted); font-family: var(--font-mono); text-align: right; }
+  .hl { color: var(--amber); }
+</style>
+</head>
+<body>
+
+<aside id="sidebar">
+  <div id="sidebar-header">
+    <div class="logo">VaultMind</div>
+    <div class="logo-sub">Obsidian × AI</div>
+  </div>
+
+  <div id="vault-section">
+    <label class="section-label">Knowledge Vault</label>
+    <button id="open-vault-btn" onclick="openVault()">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h2.764c.958 0 1.76.56 2.311 1.184C7.985 3.648 8.48 4 9 4h4.5A1.5 1.5 0 0 1 15 5.5v1.47c-.167-.115-.349-.213-.547-.291L12 5.698V5.5a.5.5 0 0 0-.5-.5H9c-.964 0-1.76-.56-2.311-1.184A2.036 2.036 0 0 0 5.264 3H2.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5H3v1H2.5A1.5 1.5 0 0 1 1 11.5v-8zm3.5 6A1.5 1.5 0 0 1 6 8h7.5a1.5 1.5 0 0 1 1.5 1.5v1A1.5 1.5 0 0 1 13.5 12H6A1.5 1.5 0 0 1 4.5 10.5v-1z"/></svg>
+      Open Obsidian Vault
+    </button>
+    <div id="vault-status">No vault loaded.</div>
+  </div>
+
+  <div id="backend-section">
+    <label class="section-label">AI Backend</label>
+    <div class="backend-tabs">
+      <div class="backend-tab active" onclick="switchBackend('ollama')">Ollama</div>
+      <div class="backend-tab" onclick="switchBackend('groq')">Groq</div>
+      <div class="backend-tab" onclick="switchBackend('anthropic')">Anthropic</div>
+    </div>
+
+    <div class="backend-config visible" id="config-ollama">
+      <input class="config-input" id="ollama-model" value="llama3.2" placeholder="Model e.g. llama3.2, mistral">
+      <div style="display:flex;align-items:center;gap:6px;margin-top:2px">
+        <span class="status-dot" id="ollama-dot"></span>
+        <span class="config-note" id="ollama-status" style="flex:1">Not checked</span>
+      </div>
+      <button onclick="checkOllama()" style="padding:5px 10px;background:var(--bg3);border:1px solid var(--border2);color:var(--muted);border-radius:5px;font-size:11px;cursor:pointer;font-family:var(--font-mono);width:100%">Check connection</button>
+      <div class="config-note" style="margin-top:4px">
+        Free &amp; local. Install at <a href="https://ollama.com" target="_blank">ollama.com</a>, then:<br>
+        <span style="color:var(--amber);font-family:var(--font-mono);font-size:10px">ollama pull llama3.2</span>
+      </div>
+    </div>
+
+    <div class="backend-config" id="config-groq">
+      <input class="config-input" type="password" id="groq-key" placeholder="gsk_..." autocomplete="off">
+      <input class="config-input" id="groq-model" value="llama-3.3-70b-versatile" placeholder="Model name">
+      <div class="config-note">Free tier, no card needed.<br>Get key at <a href="https://console.groq.com" target="_blank">console.groq.com</a></div>
+    </div>
+
+    <div class="backend-config" id="config-anthropic">
+      <input class="config-input" type="password" id="anthropic-key" placeholder="sk-ant-..." autocomplete="off">
+      <div class="config-note">Requires paid API credits.</div>
+    </div>
+  </div>
+
+  <div id="notes-list">
+    <div class="notes-section-label" id="notes-label" style="display:none">Loaded notes</div>
+    <div id="notes-items"></div>
+  </div>
+</aside>
+
+<main id="main">
+  <div id="chat-area">
+    <div id="empty-state">
+      <div class="empty-icon">📚</div>
+      <h2>Ask your vault anything</h2>
+      <p>Personal AI over your Obsidian notes. Runs free locally via Ollama, or use Groq's free cloud tier.</p>
+      <div class="setup-steps">
+        <div class="step"><span class="step-num">1</span>Pick a backend — Ollama is free &amp; local, no account needed</div>
+        <div class="step"><span class="step-num">2</span>Click "Open Obsidian Vault" to load your folder</div>
+        <div class="step"><span class="step-num">3</span>Ask anything below</div>
+      </div>
+      <div class="suggestion-chips">
+        <div class="chip" onclick="useChip(this)">What did seniors say about onboarding?</div>
+        <div class="chip" onclick="useChip(this)">Summarise all KT notes from leavers</div>
+        <div class="chip" onclick="useChip(this)">How does auth work in the product?</div>
+        <div class="chip" onclick="useChip(this)">What are the deployment steps?</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="input-area">
+    <div id="input-wrap">
+      <textarea id="query-input" rows="1" placeholder="Ask something about your notes…" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+      <button id="send-btn" onclick="sendQuery()" disabled>
+        <svg viewBox="0 0 16 16"><path d="M15.854.146a.5.5 0 0 1 .11.54l-5.819 14.547a.75.75 0 0 1-1.329.124l-3.178-4.995L.643 7.184a.75.75 0 0 1 .124-1.33L15.314.037a.5.5 0 0 1 .54.11z"/></svg>
+      </button>
+    </div>
+    <div id="input-hint">Enter to send · Shift+Enter for newline · <span class="hl" id="note-count-hint">Load vault to begin</span></div>
+  </div>
+</main>
+
+<script>
+let notes = [], chatHistory = [], isLoading = false, currentBackend = 'ollama';
+
+function switchBackend(b) {
+  currentBackend = b;
+  document.querySelectorAll('.backend-tab').forEach((t,i) => t.classList.toggle('active', ['ollama','groq','anthropic'][i]===b));
+  document.querySelectorAll('.backend-config').forEach(el => el.classList.remove('visible'));
+  document.getElementById('config-'+b).classList.add('visible');
+}
+
+async function checkOllama() {
+  const dot=document.getElementById('ollama-dot'), st=document.getElementById('ollama-status');
+  st.textContent='Checking…';
+  try {
+    const r = await fetch('http://localhost:11434/api/tags', { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error('status '+r.status);
+    const d = await r.json();
+    const ms = d.models?.map(m=>m.name.split(':')[0]).join(', ') || 'no models yet';
+    dot.className='status-dot ok'; st.textContent='Connected · '+ms;
+  } catch {
+    dot.className='status-dot err'; st.textContent='Not running — start Ollama first';
+  }
+}
+
+async function openVault() {
+  if (!window.showDirectoryPicker) { setVaultStatus('❌ Use Chrome or Edge.',false); return; }
+  try {
+    const dir = await window.showDirectoryPicker();
+    setVaultStatus('Reading…',false);
+    notes = [];
+    await readDir(dir,'');
+    if (!notes.length) { setVaultStatus('No .md files found.',false); return; }
+    setVaultStatus('✓ '+notes.length+' notes from "'+dir.name+'"', true);
+    renderList();
+    document.getElementById('send-btn').disabled = false;
+    document.getElementById('note-count-hint').textContent = notes.length+' notes indexed';
+    hideEmpty();
+  } catch(e) { if (e.name!=='AbortError') setVaultStatus('Error: '+e.message,false); }
+}
+
+async function readDir(dir, prefix) {
+  for await (const [name,h] of dir.entries()) {
+    if (name.startsWith('.')) continue;
+    if (h.kind==='file'&&name.endsWith('.md')) {
+      try { const f=await h.getFile(); notes.push({path:prefix+name,name,content:await f.text()}); } catch {}
+    } else if (h.kind==='directory') { await readDir(h,prefix+name+'/'); }
+  }
+}
+
+function setVaultStatus(msg,ok) { const e=document.getElementById('vault-status'); e.textContent=msg; e.className=ok?'loaded':''; }
+function renderList() {
+  document.getElementById('notes-label').style.display='block';
+  const l=document.getElementById('notes-items');
+  l.innerHTML=notes.slice(0,60).map(n=>`<div class="note-item" title="${n.path}">${n.path}</div>`).join('');
+  if(notes.length>60) l.innerHTML+=`<div class="note-item" style="font-style:italic">+ ${notes.length-60} more…</div>`;
+}
+function highlightSrc(paths) { document.querySelectorAll('.note-item').forEach(e=>e.classList.toggle('active',paths.includes(e.title))); }
+
+function getRelevant(query) {
+  const stop=new Set(['the','a','an','is','it','in','on','at','to','for','of','and','or','are','was','were','be','been','with','that','this','what','how','why','when','who','which','by','as','from','about']);
+  const words=query.toLowerCase().split(/\W+/).filter(w=>w.length>2&&!stop.has(w));
+  if(!words.length) return notes.slice(0,6);
+  return notes.map(n=>{
+    const txt=(n.path+' '+n.content).toLowerCase();
+    let sc=words.reduce((s,w)=>s+(txt.match(new RegExp(w,'g'))||[]).length,0);
+    if(words.some(w=>n.name.toLowerCase().includes(w))) sc+=5;
+    return {...n,sc};
+  }).filter(n=>n.sc>0).sort((a,b)=>b.sc-a.sc).slice(0,8);
+}
+
+const SYS=`You are VaultMind, an assistant that answers questions using the user's Obsidian knowledge vault — notes collected from seniors about product knowledge, workflows, thinking processes, and KT (knowledge transfer) sessions. Rules: answer only from provided notes; cite the filename in bold for each piece of information; say clearly if the answer is not in the notes; structure step-by-step answers when relevant.`;
+
+async function callOllama(msgs) {
+  const model=document.getElementById('ollama-model').value.trim()||'llama3.2';
+  const r=await fetch('http://localhost:11434/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,stream:false,messages:[{role:'system',content:SYS},...msgs]})});
+  if(!r.ok) throw new Error('Ollama error '+r.status+'. Is Ollama running? Run: ollama serve');
+  const d=await r.json();
+  return d.message?.content||'No response';
+}
+
+async function callGroq(msgs) {
+  const key=document.getElementById('groq-key').value.trim();
+  if(!key) throw new Error('Enter your Groq API key in the sidebar.');
+  const model=document.getElementById('groq-model').value.trim()||'llama-3.3-70b-versatile';
+  const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model,messages:[{role:'system',content:SYS},...msgs],max_tokens:1024})});
+  if(!r.ok){const e=await r.json().catch(()=>{});throw new Error(e?.error?.message||'Groq error '+r.status);}
+  return (await r.json()).choices[0].message.content;
+}
+
+async function callAnthropic(msgs) {
+  const key=document.getElementById('anthropic-key').value.trim();
+  if(!key) throw new Error('Enter your Anthropic API key in the sidebar.');
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,system:SYS,messages:msgs})});
+  if(!r.ok){const e=await r.json().catch(()=>{});throw new Error(e?.error?.message||'Anthropic error '+r.status);}
+  return (await r.json()).content[0].text;
+}
+
+function hideEmpty(){const e=document.getElementById('empty-state');if(e)e.style.display='none';}
+function handleKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendQuery();}}
+function autoResize(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';}
+function useChip(el){const i=document.getElementById('query-input');i.value=el.textContent;autoResize(i);}
+
+function appendMsg(role,content,sources){
+  hideEmpty();
+  const area=document.getElementById('chat-area');
+  const div=document.createElement('div'); div.className='message '+role;
+  const lbl=document.createElement('div'); lbl.className='msg-label'; lbl.textContent=role==='user'?'you':'vaultmind';
+  const bub=document.createElement('div'); bub.className='msg-bubble';
+  if(role==='user') bub.textContent=content; else bub.innerHTML=renderMD(content);
+  div.appendChild(lbl); div.appendChild(bub);
+  if(sources?.length){
+    const strip=document.createElement('div'); strip.className='sources-strip';
+    sources.forEach(s=>{const t=document.createElement('div');t.className='source-tag';t.textContent='📄 '+s.split('/').pop().replace('.md','');t.title=s;strip.appendChild(t);});
+    div.appendChild(strip);
+  }
+  area.appendChild(div); area.scrollTop=area.scrollHeight;
+}
+
+function renderMD(t){
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/```([\s\S]*?)```/g,'<pre><code>$1</code></pre>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g,'<em>$1</em>')
+    .replace(/^#{1,3} (.+)$/gm,(_,x)=>`<strong style="font-size:15px;display:block;margin-bottom:4px;color:var(--amber)">${x}</strong>`)
+    .replace(/\n\n/g,'</p><p>').replace(/^/,'<p>').replace(/$/,'</p>');
+}
+
+function showTyping(){
+  const area=document.getElementById('chat-area');
+  const d=document.createElement('div');d.className='message assistant';d.id='typing-msg';
+  const b=document.createElement('div');b.className='typing-indicator';
+  b.innerHTML='<div class="dot"></div><div class="dot"></div><div class="dot"></div>';
+  d.appendChild(b);area.appendChild(d);area.scrollTop=area.scrollHeight;
+}
+function rmTyping(){document.getElementById('typing-msg')?.remove();}
+
+async function sendQuery(){
+  if(isLoading) return;
+  const input=document.getElementById('query-input');
+  const query=input.value.trim();
+  if(!query||!notes.length) return;
+  isLoading=true;
+  document.getElementById('send-btn').disabled=true;
+  input.value='';input.style.height='auto';
+  appendMsg('user',query);
+  chatHistory.push({role:'user',content:query});
+  const rel=getRelevant(query);
+  highlightSrc(rel.map(n=>n.path));
+  showTyping();
+  const ctx=rel.length?rel.map(n=>`### Note: ${n.path}\n\n${n.content.slice(0,3000)}`).join('\n\n---\n\n'):'No relevant notes found.';
+  const msgs=[...chatHistory.slice(0,-1),{role:'user',content:`Relevant notes:\n\n${ctx}\n\n---\n\nQuestion: ${query}`}];
+  try {
+    let reply;
+    if(currentBackend==='ollama') reply=await callOllama(msgs);
+    else if(currentBackend==='groq') reply=await callGroq(msgs);
+    else reply=await callAnthropic(msgs);
+    rmTyping();
+    chatHistory.push({role:'assistant',content:reply});
+    appendMsg('assistant',reply,rel.length?rel.map(n=>n.path):null);
+  } catch(e){
+    rmTyping();
+    appendMsg('assistant','⚠️ '+e.message,null);
+  }
+  isLoading=false;
+  document.getElementById('send-btn').disabled=!notes.length;
+}
+
+document.getElementById('query-input').addEventListener('input',function(){
+  document.getElementById('send-btn').disabled=!notes.length||!this.value.trim();
+});
+</script>
+</body>
+</html>
